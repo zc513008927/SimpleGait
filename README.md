@@ -47,6 +47,12 @@ For CSCZED, [SGSO](data%20augmentation/SGSO_README.md) augments training sequenc
 
 The [paired replacement driver](data%20augmentation/sustech_replacement.py) supports original, unconditional and selective foregrounds. See the [step-by-step guide](PREPROCESSING.md) for input layouts, commands, validation and channel order.
 
+## CSCZED experiment logs
+
+[Download the 40 logs](https://github.com/zc513008927/SimpleGait/raw/refs/heads/main/experimental-results/CSCZED-logs.zip) · [View the results index](experimental-results/index.csv) · [Read the coverage notes](experimental-results/README.md)
+
+The archive preserves the recorded metrics and warnings. The two skeleton logs show a different evaluation progress total from the other runs. See the coverage notes before comparing results.
+
 ## CSCZED Dataset
 
 **CSCZED (Cross-seasonal Clothing ZED)** is an outdoor gait dataset designed to study clothing-related condition imbalance. The dataset contains **214 subjects** and **32,447 sequences**.
