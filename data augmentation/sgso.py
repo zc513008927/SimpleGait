@@ -39,7 +39,7 @@ def get_keypoint(
         return None
 
     point = np.asarray(keypoints[index])
-    if point.size < 2:
+    if point.size < 2 or not np.isfinite(point[:3]).all():
         return None
 
     if point.size >= 3 and point[2] < 0:
@@ -123,6 +123,8 @@ def skeleton_guided_smart_occlusion(
     knee_y = max(knee_ys)
 
     body_height = knee_y - shoulder_y
+    if body_height <= 0:
+        return parsing_map.copy(), silhouette_map.copy()
     lower_y = shoulder_y + int(body_height * occlusion_length_ratio)
     lower_y = int(np.clip(lower_y, 0, h - 1))
 
@@ -138,8 +140,7 @@ def skeleton_guided_smart_occlusion(
         if left_hip is None or right_hip is None:
             return parsing_map.copy(), silhouette_map.copy()
 
-        lower_left_x = left_hip[0]
-        lower_right_x = right_hip[0]
+        lower_left_x, lower_right_x = sorted((left_hip[0], right_hip[0]))
 
     lower_left_x = max(0, lower_left_x - expansion_pixels)
     lower_right_x = min(w - 1, lower_right_x + expansion_pixels)

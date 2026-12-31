@@ -7,11 +7,11 @@ SGSO is a training-time data augmentation strategy designed to synthesize clothi
 ## File Structure
 
 ```text
-SGSO/
+data augmentation/
 ├── sgso.py
 ├── augment_csczed.py
 ├── augment_sustech1k.py
-└── README.md
+└── SGSO_README.md
 ```
 
 - `sgso.py`: shared SGSO implementation and spatial normalization utilities.
@@ -24,7 +24,7 @@ SGSO/
 pip install numpy opencv-python tqdm
 ```
 
-Python 3.9 or later is recommended.
+Use Python 3.10 or later. Run the commands in this guide from the data augmentation directory.
 
 ## Method Overview
 
@@ -93,12 +93,12 @@ Nearest-neighbor interpolation is used for silhouette and parsing maps because t
 
 ## SGSO Parameters
 
-The default augmentation parameters are:
+The CSCZED defaults follow the main SGSO experiment. The auxiliary SUSTech1K driver keeps its original 6–10 px range.
 
 ```text
 occlusion label        = 11
 occlusion ratio range  = [0.9, 1.2]
-horizontal expansion   = [6, 10] pixels
+horizontal expansion   = [14, 20] pixels
 upper expansion        = 4 pixels
 foreground height      = 240 pixels
 ```
@@ -123,7 +123,7 @@ For CSCZED, SGSO is applied to selected non-clothing source sequences.
 
 For each eligible subject:
 
-1. `LCL` and `MCL` source types are excluded from the candidate pool.
+1. Intersect the subject folders with TRAIN_SET and the summer ID range (up to 081). Keep NM, BP, TBP, TP and DK only. DE is the on-disk alias for DK.
 2. Three remaining activity types are randomly selected.
 3. One trajectory is randomly selected for each selected activity type.
 4. All available views of the selected trajectories are augmented.
@@ -160,6 +160,8 @@ python augment_csczed.py \
 ```
 
 ## SUSTech1K
+
+This optional SGSO driver is provided for separate experiments. The reported SUSTech1K repair experiment uses PGMI.
 
 ### Dataset-Specific Processing
 

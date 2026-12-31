@@ -1,0 +1,71 @@
+{
+  "dropped_train_ids": [
+    "008"
+  ],
+  "input_sequence_count": 32021,
+  "missing_test": 141,
+  "missing_test_by_condition": {
+    "HCL": 85,
+    "MCL": 56
+  },
+  "seed": 20261231,
+  "splits": {
+    "test_matched": {
+      "condition_counts": {
+        "BP": 690,
+        "HCL": 690,
+        "MCL": 690,
+        "NM": 186
+      },
+      "identities": 31,
+      "paired_ids": 30,
+      "sequences": 2256,
+      "sha256": "0f91d76348bbd2e95cca781fc08ae8b607198166bd131cb0fc7e6824fec5f140",
+      "triples": 690
+    },
+    "train_matched_100": {
+      "condition_counts": {
+        "BP": 547,
+        "DE": 2481,
+        "HCL": 547,
+        "LCL": 1857,
+        "MCL": 547,
+        "NM": 2473,
+        "TBP": 2469,
+        "TP": 2483
+      },
+      "identities": 104,
+      "paired_ids": 23,
+      "sequences": 13404,
+      "sha256": "80f6d8a925844783d3906ac7b364466b6ed79f53b1f7e29884e8f8a790878af8",
+      "triples": 547
+    },
+    "train_matched_50": {
+      "condition_counts": {
+        "BP": 274,
+        "DE": 2481,
+        "HCL": 274,
+        "LCL": 1857,
+        "MCL": 274,
+        "NM": 2473,
+        "TBP": 2469,
+        "TP": 2483
+      },
+      "identities": 104,
+      "paired_ids": 23,
+      "sequences": 12585,
+      "sha256": "e8d747d816fffdc6da47eed1201757ac71ad3c1fcf3b96e621b6187902b03698",
+      "triples": 274
+    }
+  },
+  "test_gallery_only": [
+    "168"
+  ],
+  "test_ready_at_scan": false,
+  "train_without_matched_triples": [
+    "198",
+    "202",
+    "203",
+    "217"
+  ]
+}

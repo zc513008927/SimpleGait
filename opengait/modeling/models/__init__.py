@@ -8,7 +8,15 @@ package_dir = Path(__file__).resolve().parent
 for (_, module_name, _) in iter_modules([str(package_dir)]):
 
     # import the module and iterate through its attributes
-    module = import_module(f"{__name__}.{module_name}")
+    try:
+        module = import_module(f"{__name__}.{module_name}")
+    except ModuleNotFoundError as exc:
+        # Independent baselines have optional dependencies.
+        if exc.name not in {"lightly", "imageio"}:
+            raise
+        import warnings
+        warnings.warn(f"Skipping {module_name}: install {exc.name} to use this baseline")
+        continue
     for attribute_name in dir(module):
         attribute = getattr(module, attribute_name)
 

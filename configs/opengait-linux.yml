@@ -1,0 +1,41 @@
+name: opengait-linux
+
+channels:
+  # Tsinghua TUNA mirrors for the large PyTorch package and common packages.
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/pytorch
+  - https://mirrors.tuna.tsinghua.edu.cn/anaconda/cloud/conda-forge
+
+  # TUNA does not currently document an NVIDIA channel mirror. Keep the
+  # official channel only as a fallback for CUDA runtime component packages.
+  - https://conda.anaconda.org/nvidia
+  - nodefaults
+
+dependencies:
+  # Stable base for the current OpenGait code and RTX 3090 (Ampere).
+  - python=3.10
+  - pip
+
+  # Official PyTorch CUDA build. It bundles the CUDA runtime and NCCL;
+  # only a compatible NVIDIA driver is required on the host.
+  - pytorch=2.5.1
+  - torchvision=0.20.1
+  - pytorch-cuda=12.1
+
+  # OpenGait dependencies listed by the upstream project.
+  - numpy=1.26.4
+  - pyyaml
+  - tensorboard
+  - opencv
+  - tqdm
+  - py7zr
+  - kornia
+  - einops
+
+  # Evaluation and runtime utilities used by common OpenGait models/tools.
+  - scipy
+  - scikit-learn
+  - pillow
+  - psutil
+  - matplotlib
+  - joblib
+  - tabulate

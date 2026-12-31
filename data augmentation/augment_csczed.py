@@ -3,7 +3,7 @@ SGSO preprocessing for CSCZED.
 
 Dataset-specific logic:
 - load pose, silhouette and parsing sequences from .pkl files;
-- exclude LCL/MCL from candidate source types;
+- limit sources to summer training IDs and NM, BP, TBP, TP, DE (DK);
 - randomly select three eligible activity types per subject;
 - randomly select one trajectory from each selected activity type;
 - augment all available views of each selected trajectory;
@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import hashlib
+import json
 import os
 import pickle
 import random
@@ -37,6 +38,9 @@ def parse_args() -> argparse.Namespace:
         description="Apply SGSO to CSCZED sequences."
     )
 
+    parser.add_argument("--partition", type=Path,
+                        default=Path(__file__).resolve().parents[1] / "datasets/CSCZED/CSCZED.json",
+                        help="Official split. Only TRAIN_SET identities are eligible.")
     parser.add_argument("--pose-root", type=Path, required=True)
     parser.add_argument("--silhouette-root", type=Path, required=True)
     parser.add_argument("--parsing-root", type=Path, required=True)
@@ -55,8 +59,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--ratio-min", type=float, default=0.9)
     parser.add_argument("--ratio-max", type=float, default=1.2)
     parser.add_argument("--ratio-decimals", type=int, default=1)
-    parser.add_argument("--expansion-min", type=int, default=6)
-    parser.add_argument("--expansion-max", type=int, default=10)
+    parser.add_argument("--expansion-min", type=int, default=14)
+    parser.add_argument("--expansion-max", type=int, default=20)
     parser.add_argument(
         "--target-foreground-height",
         type=int,
@@ -84,7 +88,17 @@ def parse_args() -> argparse.Namespace:
         default=min(16, (os.cpu_count() or 1) + 4),
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if not (0 < args.ratio_min <= args.ratio_max and 0 <= args.expansion_min <= args.expansion_max):
+        parser.error("Invalid SGSO parameter ranges")
+    if min(args.workers, args.types_per_subject, args.target_foreground_height) < 1:
+        parser.error("Workers, types and target height must be positive")
+    roots = [p.resolve() for p in (args.pose_root, args.parsing_root, args.silhouette_root)]
+    for dest in (args.output_parsing_root.resolve(), args.output_silhouette_root.resolve()):
+        if any(dest == p or dest in p.parents or p in dest.parents for p in roots):
+            parser.error("Use separate, non-overlapping input and output roots")
+        roots.append(dest)
+    return args
 
 
 def make_rng(seed: int, key: str) -> random.Random:
@@ -113,10 +127,15 @@ def collect_tasks(args: argparse.Namespace) -> List[SequenceInfo]:
     """
     tasks: List[SequenceInfo] = []
 
+    split = json.loads(args.partition.read_text(encoding="utf-8-sig"))
+    train = {int(i) for i in split["TRAIN_SET"]}
+    test = {int(i) for i in split["TEST_SET"]}
+    if not train or not test or train & test:
+        raise ValueError("The partition must have nonempty, disjoint training and test IDs")
     subject_ids = sorted(
         path.name
         for path in args.subject_root.iterdir()
-        if path.is_dir()
+        if path.is_dir() and path.name.isdecimal() and int(path.name) in train
     )
 
     for subject_id in subject_ids:
@@ -143,10 +162,12 @@ def collect_tasks(args: argparse.Namespace) -> List[SequenceInfo]:
             activity, trajectory = parsed
             activity_upper = activity.upper()
 
-            if "LCL" in activity_upper or "MCL" in activity_upper:
+            if activity_upper not in {"NM", "BP", "TBP", "TP", "DE", "DK"}:
                 continue
 
-            trajectories_by_activity[activity].append(trajectory)
+            # DE is the on-disk spelling of the condition called DK in the paper.
+            key = "DK" if activity_upper == "DE" else activity_upper
+            trajectories_by_activity[key].append(type_dir.name)
 
         activities = sorted(trajectories_by_activity.keys())
 
@@ -170,10 +191,7 @@ def collect_tasks(args: argparse.Namespace) -> List[SequenceInfo]:
                 trajectories_by_activity[activity]
             )
 
-            selected_trajectory = subject_rng.choice(trajectories)
-            selected_types.append(
-                f"{activity}-{selected_trajectory}"
-            )
+            selected_types.append(subject_rng.choice(trajectories))
 
         for sequence_type in selected_types:
             view_root = subject_pose_dir / sequence_type
@@ -231,6 +249,8 @@ def process_sequence(
     silhouette_sequence = load_pickle(silhouette_path)
     parsing_sequence = load_pickle(parsing_path)
 
+    if not len(pose_sequence):
+        raise ValueError(f"Empty sequence: {sequence}")
     if not (
         len(pose_sequence)
         == len(silhouette_sequence)

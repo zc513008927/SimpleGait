@@ -8,10 +8,16 @@ from utils import get_msg_mgr, is_bool_list, is_int_list
 import torch
 from pathlib import Path
 
+class Numpy2CompatUnpickler(pickle.Unpickler):
+    def find_class(self, module, name):
+        if module == "numpy._core" or module.startswith("numpy._core."):
+            module = "numpy.core" + module[len("numpy._core"):]
+        return super().find_class(module, name)
+
 class DataSet(tordata.Dataset):
     def __init__(self, data_cfg, training):
         """
-            seqs_info: the list with each element indicating 
+            seqs_info: the list with each element indicating
                             a certain gait sequence presented as [label, type, view, paths];
         """
         self.dataset_name = data_cfg['dataset_name']
@@ -48,7 +54,7 @@ class DataSet(tordata.Dataset):
         for pth in paths:
             if pth.endswith('.pkl'):
                 with open(pth, 'rb') as f:
-                    _ = pickle.load(f)
+                    _ = Numpy2CompatUnpickler(f).load()
                 f.close()
             else:
                 raise ValueError('- Loader - just support .pkl !!!')

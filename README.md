@@ -1,10 +1,10 @@
 # SimpleGait
 
-
-
 This repository provides the code and supporting resources for **SimpleGait**, a lightweight multimodal framework for gait recognition under clothing variation and modality degradation.
 
 > **Paper status:** Under review. This repository is made available to support code access and reproducibility during peer review.
+
+[Reproduce the SGSO, PGMI and replacement experiments](PREPROCESSING.md) · [CSCZED configurations](configs/simplegait/CSCZED/)
 
 ## Repository Contents
 
@@ -41,9 +41,11 @@ CUDA_VISIBLE_DEVICES=0,1 python -m torch.distributed.launch --nproc_per_node=2 \
 
 Adjust the GPU count and configuration according to your setup. See the configuration files for dataset-specific settings.
 
-## Data Augmentation
+## Preprocessing and replacement controls
 
-The implementation of **SGSO** and the dataset-specific augmentation scripts are provided in [`data augmentation/`](data%20augmentation/). Please refer to the [SGSO usage guide](data%20augmentation/SGSO_README.md) for instructions.
+For CSCZED, [SGSO](data%20augmentation/SGSO_README.md) augments training sequences using linked skeletons, silhouettes and parsing maps. For SUSTech1K, [PGMI](data%20augmentation/PGMI.py) calibrates the threshold on training frames and applies it to the requested split.
+
+The [paired replacement driver](data%20augmentation/sustech_replacement.py) supports original, unconditional and selective foregrounds. See the [step-by-step guide](PREPROCESSING.md) for input layouts, commands, validation and channel order.
 
 ## CSCZED Dataset
 

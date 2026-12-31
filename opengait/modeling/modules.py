@@ -4,6 +4,153 @@ import torch.nn as nn
 import torch.nn.functional as F
 from utils import clones, is_list_or_tuple
 from torchvision.ops import RoIAlign
+class CALayers(nn.Module):
+    def __init__(self, channels, reduction=16):
+        super(CALayers, self).__init__()
+        self.avg_pool = nn.AdaptiveAvgPool2d(1)
+        self.fc = nn.Sequential(
+            nn.Linear(channels * 2, channels // reduction, bias=False),
+            nn.ReLU(inplace=True),
+            nn.Linear(channels // reduction, channels * 2, bias=False),
+            nn.Sigmoid()
+        )
+
+    def forward(self, x, y):
+        """
+            x: [n, c, s, h, w]
+            y: [n, c, s, h, w]
+        """
+        n, c, s, h, w = x.size()
+        x_ = x.transpose(1, 2).reshape(-1, c, h, w)  # [n*s, c, h, w]
+        y_ = y.transpose(1, 2).reshape(-1, c, h, w)  # [n*s, c, h, w]
+        x_ = self.avg_pool(x_).view(n * s, c)
+        y_ = self.avg_pool(y_).view(n * s, c)
+        z = torch.cat([x_, y_], dim=1)  # [n*s, 2*c]
+        z = self.fc(z).view(n, s, 2 * c, 1, 1).transpose(1, 2)  # [n, 2*c, s, 1, 1]
+        return x * z[:, :c, :, :, :].expand_as(x) + y * z[:, c:, :, :, :].expand_as(y)
+
+
+def PartPooling(x, with_max_pool=True):
+    """
+        Part Pooling for GCN
+        x   : [n*s, c, h, w]
+        ret : [n*s, c]
+    """
+    n_s, c, h, w = x.size()
+    z = x.view(n_s, c, -1)  # [n, p, c, h*w]
+    if with_max_pool:
+        z = z.mean(-1) + z.max(-1)[0]  # [n*s, c]
+    else:
+        z = z.mean(-1)  # [n*s, c]
+    return z
+
+
+class CALayersP(nn.Module):
+    def __init__(self, channels, reduction=16, with_max_pool=True, choosed_part=''):
+        super(CALayersP, self).__init__()
+        self.choosed_part = choosed_part
+        self.with_max_pool = with_max_pool
+        self.avg_pool = nn.AdaptiveAvgPool2d(1)
+        self.max_pool = nn.AdaptiveMaxPool2d(1)
+        self.gammas = torch.nn.Parameter(torch.ones(1) * 0.75)
+        self.fc = nn.Sequential(
+            nn.Linear(channels * 2, channels // reduction, bias=False),
+            nn.ReLU(inplace=True),
+            nn.Linear(channels // reduction, channels * 2, bias=False),
+            nn.Sigmoid()
+        )
+
+    def learnable_division(self, z, mask_resize, choosed_part=''):
+        """
+            z: [n*s, c, h, w]
+            mask_resize: [n*s, h, w]
+            return [n*s, c, h, w]
+            ***Coarse Parts:
+            up:     [1]  Head
+            middle: [2, 3, 4, 5, 6, 11]  Torso, Left-arm, Left-hand, Right-arm, Right-hand, Dress
+            down:   [7, 8, 9, 10, 11]    Left-leg, Left-foot, Right-leg, Right-foot, Dress
+        """
+        split_parts = {
+            'up': [1],
+            'middle': [2, 3, 4, 5, 6, 11],
+            'down': [7, 8, 9, 10, 11],
+        }
+        choosed_part_list = split_parts[choosed_part]
+        choosed_part_mask = mask_resize.long() == -1
+        for part_i in choosed_part_list:
+            choosed_part_mask += (mask_resize.long() == part_i)
+
+        mask = choosed_part_mask.unsqueeze(1)
+        z_feat = mask.float() * z * self.gammas + (~mask).float() * z * (1.0 - self.gammas)  # [n*s, c, h, w]
+
+        return z_feat
+
+    def forward(self, x, y, mask_resize):
+        """
+        x: [n, c, s, h, w]
+        y: [n, c, s, h, w]
+        mask_resize: [n*s, h, w]
+        """
+        n, c, s, h, w = x.size()
+
+        h_split = h // 4
+
+        if h_split == 0:
+            raise ValueError("Feature map height must be >= 4")
+
+        # 根据不同人体部位选择对应区域
+        if self.choosed_part == 'up':
+            start, end = 0, h_split
+
+        elif self.choosed_part == 'middle':
+            start, end = h_split, h - h_split
+
+        elif self.choosed_part == 'down':
+            start, end = h - h_split, h
+
+        else:
+            raise ValueError(
+                f"Unknown part: {self.choosed_part}"
+            )
+
+        # 提取对应的局部特征
+        x_part = x[:, :, :, start:end, :]
+        y_part = y[:, :, :, start:end, :]
+
+        # Silhouette 局部描述特征
+        x_ = x_part.transpose(1, 2).reshape(
+            n * s, c, end - start, w
+        )
+
+        x_ = (
+                self.avg_pool(x_).flatten(1)
+                + self.max_pool(x_).flatten(1)
+        )
+
+        # Parsing 全图语义加权
+        y_ = y.transpose(1, 2).reshape(
+            n * s, c, h, w
+        )
+
+        y_ = self.learnable_division(
+            y_, mask_resize, self.choosed_part
+        )
+
+        y_ = PartPooling(
+            y_, with_max_pool=self.with_max_pool
+        )
+
+        # 跨模态通道注意力
+        z = torch.cat([x_, y_], dim=1)
+
+        z = self.fc(z).view(
+            n, s, 2 * c, 1, 1
+        ).transpose(1, 2)
+
+        weight_x, weight_y = z.chunk(2, dim=1)
+
+        # 局部特征融合
+        return x_part * weight_x + y_part * weight_y
 
 
 class HorizontalPoolingPyramid():
@@ -21,7 +168,7 @@ class HorizontalPoolingPyramid():
     def __call__(self, x):
         """
             x  : [n, c, h, w]
-            ret: [n, c, p] 
+            ret: [n, c, p]
         """
         n, c = x.size()[:2]
         features = []
@@ -599,7 +746,7 @@ class SpatialBottleneckBlock(nn.Module):
 
 class SpatialAttention(nn.Module):
     """
-    This class implements Spatial Transformer. 
+    This class implements Spatial Transformer.
     Function adapted from: https://github.com/leaderj1001/Attention-Augmented-Conv2d
     """
     def __init__(self, in_channels, out_channel, A, num_point, dk_factor=0.25, kernel_size=1, Nh=8, num=4, stride=1):
@@ -706,7 +853,7 @@ class ParallelBN1d(nn.Module):
         x = self.bn1d(x)
         x = rearrange(x, 'n (c p) -> n c p', p=self.parts_num)
         return x
-    
+
 
 def conv3x3(in_planes, out_planes, stride=1, groups=1, dilation=1):
     """3x3 convolution with padding"""
@@ -775,19 +922,19 @@ class BasicBlockP3D(nn.Module):
                 "Dilation > 1 not supported in BasicBlock")
         # Both self.conv1 and self.downsample layers downsample the input when stride != 1
         self.relu  = nn.ReLU(inplace=True)
-        
+
         self.conv1 = SetBlockWrapper(
             nn.Sequential(
-                conv3x3(inplanes, planes, stride), 
-                norm_layer2d(planes), 
+                conv3x3(inplanes, planes, stride),
+                norm_layer2d(planes),
                 nn.ReLU(inplace=True)
             )
         )
 
         self.conv2 = SetBlockWrapper(
             nn.Sequential(
-                conv3x3(planes, planes), 
-                norm_layer2d(planes), 
+                conv3x3(planes, planes),
+                norm_layer2d(planes),
             )
         )
 
@@ -813,7 +960,7 @@ class BasicBlockP3D(nn.Module):
         out = self.relu(out)
 
         return out
-    
+
 class BasicBlock3D(nn.Module):
     expansion = 1
 
@@ -830,7 +977,7 @@ class BasicBlock3D(nn.Module):
                 "Dilation > 1 not supported in BasicBlock")
         # Both self.conv1 and self.downsample layers downsample the input when stride != 1
         assert stride[0] in [1, 2, 3]
-        if stride[0] in [1, 2]: 
+        if stride[0] in [1, 2]:
             tp = 1
         else:
             tp = 0
@@ -866,7 +1013,7 @@ class BasicBlock3D(nn.Module):
 
 # Modified from https://github.com/autonomousvision/unimatch
 class FlowFunc(nn.Module):
-    def __init__(self, radius=3, padding_mode='zeros'): 
+    def __init__(self, radius=3, padding_mode='zeros'):
         super(FlowFunc, self).__init__()
         self.radius = radius
         self.padding_mode = padding_mode
@@ -878,7 +1025,7 @@ class FlowFunc(nn.Module):
         grid = torch.stack(stacks, dim=0).float()  # [2, h, w]
         grid = grid[None].repeat(n, 1, 1, 1)  # [n, 2, h, w]
         return grid.to(device)
-    
+
     def generate_window_grid(self, h_min, h_max, w_min, w_max, len_h, len_w, device=None):
         assert device is not None
         x, y = torch.meshgrid([torch.linspace(w_min, w_max, len_w),
@@ -886,12 +1033,12 @@ class FlowFunc(nn.Module):
                 )
         grid = torch.stack((x, y), -1).transpose(0, 1).float()  # [h, w, 2]
         return grid.to(device)
-    
+
     def normalize_coords(self, coords, h, w):
         # coords: [n*s, h, w, 2]
         c = torch.Tensor([(w - 1) / 2., (h - 1) / 2.]).float().to(coords.device)
         return (coords - c) / c  # [-1, 1]
-    
+
     def forward(self, feature0, feature1):
         '''
             features: [n, c, s, h, w]
@@ -900,25 +1047,25 @@ class FlowFunc(nn.Module):
         s = feature1.size(2)
         feature0 = rearrange(feature0, 'n c s h w -> (n s) c h w')
         feature1 = rearrange(feature1, 'n c s h w -> (n s) c h w')
-        
+
         n_s, c, h, w = feature1.size()
         coords_init = self.coords_grid(n_s, h, w, feature1.device) # [n*s, 2, h, w]
         coords = coords_init.view(n_s, 2, -1).permute(0, 2, 1)  # [n*s, h*w, 2]
 
         local_h = 2 * self.radius + 1
         local_w = 2 * self.radius + 1
-        
+
         window_grid = self.generate_window_grid(-self.radius, self.radius, -self.radius, self.radius,
                             local_h, local_w, device=feature0.device)  # [2r+1, 2r+1, 2]
         window_grid = window_grid.reshape(-1, 2).repeat(n_s, 1, 1, 1) # [n*s, 1, (2r+1)**2, 2]
         sample_coords = coords.unsqueeze(-2) + window_grid  # [n*s, h*w, (2r+1)**2, 2]
-        
+
         sample_coords_softmax = sample_coords
         # exclude coords that are out of image space
         valid_x = (sample_coords[:, :, :, 0] >= 0) & (sample_coords[:, :, :, 0] < w)  # [n*s, h*w, (2r+1)**2]
         valid_y = (sample_coords[:, :, :, 1] >= 0) & (sample_coords[:, :, :, 1] < h)  # [n*s, h*w, (2r+1)**2]
         valid   = valid_x & valid_y  # [B, H*W, (2R+1)^2], used to mask out invalid values when softmax
-        
+
         # normalize coordinates to [-1, 1]
         sample_coords_norm = self.normalize_coords(sample_coords, h, w)  # [-1, 1]
         window_feature = F.grid_sample(feature1.contiguous(), sample_coords_norm.contiguous(),

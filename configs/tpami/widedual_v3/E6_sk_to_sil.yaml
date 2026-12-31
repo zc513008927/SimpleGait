@@ -1,0 +1,102 @@
+# SUSTech1K | channel 1 = silhouette, channel 0 = Sketch. Check local data order.
+data_cfg:
+  dataset_name: SUSTech1K
+  dataset_root: /path/to/sils_sketch
+  dataset_partition: ./datasets/SUSTech1K/SUSTech1K.json
+  num_workers: 4
+  remove_no_gallery: false
+  test_dataset_name: SUSTech1K
+evaluator_cfg:
+  enable_float16: true
+  restore_ckpt_strict: true
+  restore_hint: 50000
+  save_name: SUSTech1K_WDV3_E6_sk_to_sil
+  eval_func: evaluate_indoor_dataset
+  sampler:
+    batch_shuffle: false
+    type: InferenceSampler
+    batch_size: 4  # Direct torchrun on four GPUs. The launcher adjusts this.
+    sample_type: all_ordered
+    frames_all_limit: 720
+  metric: euc
+  transform:
+  - type: BaseSilCuttingTransform
+loss_cfg:
+- loss_term_weight: 1.0
+  margin: 0.2
+  type: TripletLoss
+  log_prefix: triplet
+- loss_term_weight: 1.0
+  scale: 16
+  type: CrossEntropyLoss
+  log_prefix: softmax
+  log_accuracy: true
+model_cfg:
+  model: DeepGaitv2_WideDualV3
+  Backbone:
+    in_channels: 2
+    blocks:
+    - 1
+    - 1
+    - 1
+    - 1
+    C: 2
+  SeparateBNNecks:
+    class_num: 250
+    in_channels: 256
+    parts_num: 16
+  SeparateFCs:
+    in_channels: 768
+    out_channels: 256
+    parts_num: 16
+  fusion_cfg:
+    family: directional
+    routing: sk_to_sil
+    hidden_channels: 128
+    private_shortcut: false
+    temporal: false
+  stage4_channels: 768
+  sil_index: 1
+  eval_readout: concat
+optimizer_cfg:
+  lr: 0.1
+  momentum: 0.9
+  solver: SGD
+  weight_decay: 0.0005
+scheduler_cfg:
+  gamma: 0.1
+  milestones:
+  - 20000
+  - 30000
+  - 40000
+  scheduler: MultiStepLR
+trainer_cfg:
+  enable_float16: true
+  fix_BN: false
+  log_iter: 100
+  with_test: true
+  restore_ckpt_strict: true
+  restore_hint: 0
+  save_iter: 10000
+  save_name: SUSTech1K_WDV3_E6_sk_to_sil
+  sync_BN: true
+  total_iter: 50000
+  sampler:
+    batch_shuffle: true
+    batch_size:
+    - 8
+    - 8
+    frames_num_fixed: 10
+    frames_skip_num: 4
+    sample_type: fixed_ordered
+    type: TripletSampler
+  transform:
+  - type: Compose
+    trf_cfg:
+    - type: RandomPerspective
+      prob: 0.2
+    - type: BaseSilCuttingTransform
+    - type: RandomHorizontalFlip
+      prob: 0.2
+    - type: RandomRotate
+      prob: 0.2

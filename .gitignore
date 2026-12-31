@@ -145,3 +145,16 @@ dmypy.json
 
 # Cython debug symbols
 cython_debug/
+
+# Local datasets, experiment products and IDE state
+/data/
+/work/
+/output/
+/.idea/
+*.pth
+*.ckpt
+*.safetensors
+*.log
+pgmi_calibration.json
+pgmi_apply_report.json
+iop_report_for_training.txt

@@ -36,7 +36,7 @@ class BaseParsingCuttingTransform():
             cutting = self.cutting
         else:
             cutting = int(x.shape[-1] // 64) * 10
-        if cutting != 0: 
+        if cutting != 0:
             x = x[..., cutting:-cutting]
         if x.max() == 255 or x.max() == 255.:
             return x / self.divsor
@@ -54,7 +54,7 @@ class BaseSilCuttingTransform():
             cutting = self.cutting
         else:
             cutting = int(x.shape[-1] // 64) * 10
-        if cutting != 0: 
+        if cutting != 0:
             x = x[..., cutting:-cutting]
         return x / self.divsor
 
@@ -226,7 +226,7 @@ class RandomAffine(object):
             if len(seq.shape) == 4:
                 seq = seq.transpose(0, 3, 1, 2)
             return seq
-        
+
 # ******************************************
 
 def Compose(trf_cfg):
@@ -252,7 +252,7 @@ def get_transform(trf_cfg=None):
 
 def normalize_point_cloud(batch_data):
     """Normalize the batch data using coordinates of the block centered at origin.
-    
+
     Input:
         batch_data: BxNxC array
     Output:
@@ -267,7 +267,7 @@ def normalize_point_cloud(batch_data):
 
 def dropout_point_cloud(batch_data, max_dropout_ratio=0.875, prob=0.2):
     """Randomly drop points in each point cloud.
-    
+
     Input:
         batch_data: BxNx3 array
     Output:
@@ -283,7 +283,7 @@ def dropout_point_cloud(batch_data, max_dropout_ratio=0.875, prob=0.2):
     # 构造每个点云第一个点重复 N 次的数组，用于替换被 dropout 的点
     first_points = np.repeat(batch_data[:, :1, :], N, axis=1)
     return np.where(drop_mask[..., None], first_points, batch_data)
-    
+
 def shift_point_cloud(batch_data, shift_range=0.1, prob=0.2):
     """ Randomly shift point cloud. Shift is per point cloud.
         Input:
@@ -343,11 +343,11 @@ class PointCloudsTransform():
         self.scale_aware = scale_aware
         self.xyz_only = xyz_only
 
-        self.flip_prob, self.shift_prob, self.jit_prob, self.scale_prob, self.drop_prob = flip_prob, shift_prob, jit_prob, scale_prob, drop_prob 
+        self.flip_prob, self.shift_prob, self.jit_prob, self.scale_prob, self.drop_prob = flip_prob, shift_prob, jit_prob, scale_prob, drop_prob
     def __call__(self, points):
         if self.xyz_only:
             points = points[:,:,:3]
-        
+
         heights = getxyz(points, col = 2, to_ground=True)
         points = normalize_point_cloud(points)
 
@@ -583,11 +583,12 @@ class InversePosesPre(object):
             self.invers_arr = [0, 1, 5, 6, 7, 2, 3, 4, 11, 12, 13, 8, 9, 10, 15, 14, 17, 16]
         else:
             raise ValueError("Invalid joint_format.")
-            
+
 
     def __call__(self, data):
         for i in range(len(data)):
             if np.random.random() <= self.probability:
+
                 data[i]=data[i,self.invers_arr,:]
         return data
 
@@ -639,7 +640,7 @@ class GaitTRMultiInput(object):
         # Bones
         for i in range(len(self.connect_joint)):
             data_new[4, :, :, i] = data[:, :, i] - data[:, :, self.connect_joint[i]]
-        
+
         I, C, T, V = data_new.shape
         data_new = data_new.reshape(I*C, T, V)
         # (C T V) -> (T V C)
@@ -718,7 +719,7 @@ class MSGGTransform():
             self.mask=[2,3,9,8,6,12,5,4,10,11,7,13]
         else:
             raise ValueError("Invalid joint_format.")
-        
+
     def __call__(self, x):
         result=x[...,self.mask,:].copy()
         return result

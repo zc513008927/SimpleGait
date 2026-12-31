@@ -49,8 +49,8 @@ def get_index_mapping():
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='OpenGait dataset pretreatment module.')
-    parser.add_argument('-i', '--input_path', default='', type=str, help='Root path of raw dataset.')
-    parser.add_argument('-o', '--output_path', default='', type=str, help='Output path of pickled dataset.')
+    parser.add_argument('-i', '--input_path', default='/path/to/ske_2d_hrnet', type=str, help='Root path of raw dataset.')
+    parser.add_argument('-o', '--output_path', default='/path/to/ske_2d_msgg', type=str, help='Output path of pickled dataset.')
     args = parser.parse_args()
 
     index_mapping = get_index_mapping()
@@ -79,7 +79,7 @@ if __name__ == '__main__':
                 if seq_path_exists is False:
                     print("seq:{} input:{}. ".format(seq_info_str, seq_path_exists))
                     continue
-                with open(seq_path, 'rb') as f: 
+                with open(seq_path, 'rb') as f:
                     keypoints_data = pickle.load(f)
                 to_pickle = []
                 for keypoint in keypoints_data:
@@ -88,7 +88,6 @@ if __name__ == '__main__':
                         mapped_keypoints[i] = keypoint[index_mapping[i]]
                     to_pickle.append(mapped_keypoints)
                 keypoints = np.stack(to_pickle)
-                pickle.dump(keypoints, open(save_path, 'wb'))  
-                    
+                pickle.dump(keypoints, open(save_path, 'wb'))
+
             print("FINISHED: " + "-".join(seq_info))
-                
