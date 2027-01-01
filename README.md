@@ -49,9 +49,9 @@ The [paired replacement driver](data%20augmentation/sustech_replacement.py) supp
 
 ## CSCZED experiment logs
 
-[Download the 40 logs](https://github.com/zc513008927/SimpleGait/raw/refs/heads/main/experimental-results/CSCZED-logs.zip) · [View the results index](experimental-results/index.csv) · [Read the coverage notes](experimental-results/README.md)
+[Download the 40 logs](https://github.com/zc513008927/SimpleGait/raw/refs/heads/main/experimental-results/CSCZED-logs.zip) · [View the results index](experimental-results/index.csv) · [Read the evaluation details](experimental-results/README.md)
 
-The archive preserves the recorded metrics and warnings. The two skeleton logs show a different evaluation progress total from the other runs. See the coverage notes before comparing results.
+The index reports the final Rank-1 scores from each log. All 40 logs show an evaluation progress total of 16,277.
 
 ## CSCZED Dataset
 
