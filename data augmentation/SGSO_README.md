@@ -1,8 +1,6 @@
 # SGSO: Skeleton-Guided Smart Occlusion
 
-This directory contains the public implementation of **Skeleton-Guided Smart Occlusion (SGSO)** used in our gait-recognition experiments on **CSCZED** and **SUSTech1K**.
-
-SGSO is a training-time data augmentation strategy designed to synthesize clothing-like occlusions from non-occluded gait sequences. The same SGSO core implementation is shared by both datasets, while dataset-specific data loading, sequence selection, and preprocessing are handled separately.
+The CSCZED experiments use SGSO to augment selected training sequences. An optional SUSTech1K driver shares the frame transform. The SUSTech1K repair experiment uses PGMI.
 
 ## File Structure
 
@@ -11,10 +9,12 @@ data augmentation/
 ├── sgso.py
 ├── augment_csczed.py
 ├── augment_sustech1k.py
+├── test_sgso.py
 └── SGSO_README.md
 ```
 
 - `sgso.py`: shared SGSO implementation and spatial normalization utilities.
+- `test_sgso.py`: synthetic frame checks for the geometry and label rules.
 - `augment_csczed.py`: CSCZED-specific sequence selection, loading, augmentation, and saving.
 - `augment_sustech1k.py`: SUSTech1K-specific loading, spatial normalization, augmentation, and saving.
 
@@ -26,22 +26,49 @@ pip install numpy opencv-python tqdm
 
 Use Python 3.10 or later. Run the commands in this guide from the data augmentation directory.
 
-## Method Overview
+## Geometry and mask updates
 
-For each selected sequence, SGSO constructs a clothing-like occlusion region from 2D skeleton keypoints.
+The [frame transform](sgso.py) uses integer pixel coordinates after normalization. For each selected CSCZED sequence (one view of a trajectory), the driver samples a length ratio $\alpha$ and a lower expansion $\delta$ once and reuses both across frames. By default it rounds a uniform draw in $[0.9,1.2]$ to one decimal place and draws an integer from 14 through 20 inclusive.
 
-The main steps are:
+**(1) Shoulder reference and body extent.** Let $y_1,y_2$ be the two shoulder rows and $\mathcal K$ the nonempty set of available knee rows.
 
-1. Locate the left and right shoulders and the available knee keypoints.
-2. Compute the shoulder reference height.
-3. Estimate the vertical body extent between the shoulder line and the knee.
-4. Sample an occlusion-length ratio.
-5. Construct a trapezoidal occlusion mask.
-6. Expand the lower boundary horizontally by a sampled pixel offset.
-7. Apply the same geometric mask to the silhouette and parsing representations.
-8. Keep the sampled augmentation parameters fixed across all frames of the same sequence.
+$$
+y_{\mathrm{sh}}=\left\lfloor\frac{y_1+y_2}{2}\right\rfloor,\qquad H=\max\mathcal K-y_{\mathrm{sh}}.
+$$
 
-This sequence-level parameter sharing preserves temporal consistency.
+**(2) Lower row.** Let $h$ be the height of the scaled image canvas.
+
+$$
+y_{\mathrm{low}}=\operatorname{clip}\bigl(y_{\mathrm{sh}}+\lfloor\alpha H\rfloor,0,h-1\bigr).
+$$
+
+Order the shoulders by horizontal position. Move the left shoulder 4 pixels left and the right shoulder 4 pixels right, keeping their individual rows. For the lower edge, take the leftmost and rightmost nonzero positions of the original parsing map $P$ at $y_{\mathrm{low}}$. If the row is empty, use the two hip $x$-coordinates in ascending order. Expand these endpoints outward by $\delta$ pixels per side, subject to the image bounds. Rasterize the polygon with `cv2.fillPoly` to obtain $M$.
+
+The frame transform returns both input maps unchanged if either shoulder is missing, both knees are missing, $H\leq 0$, or the empty-row fallback lacks either hip. In these cases it also skips the label-2 update.
+
+**(3) Silhouette.** For foreground set $S$, fill the polygon with value 255.
+
+$$
+S_{\mathrm{aug}}=S\cup M.
+$$
+
+**(4) Parsing.** With the CSCZED defaults, the replacement region $A$ includes the unprotected pixels in $M$ and **all original label-2 pixels, including those outside the polygon**.
+
+$$
+A=\{x\in M:P(x)\notin\{3,4,5,6\}\}\cup\{x:P(x)=2\}.
+$$
+
+$$
+P_{\mathrm{aug}}(x)=
+\begin{cases}
+11,& x\in A,\\
+P(x),& x\notin A.
+\end{cases}
+$$
+
+Label 11 represents synthetic clothing. The extra label-2 rule only changes the parsing map. For example, a label-2 pixel outside the polygon becomes 11 while the corresponding silhouette pixel keeps its original value.
+
+Run `python test_sgso.py` from this directory to check the equations on synthetic frames. No dataset or GPU is required.
 
 ## Spatial Normalization
 
@@ -50,13 +77,13 @@ Before SGSO, the spatial scale is normalized according to the foreground height.
 Given a silhouette foreground with vertical extent
 
 ```text
-H = y_max - y_min + 1
+foreground_height = y_max - y_min + 1
 ```
 
 the scale factor is
 
 ```text
-scale = target_foreground_height / H
+scale = target_foreground_height / foreground_height
 ```
 
 The default target foreground height is:
@@ -105,15 +132,7 @@ foreground height      = 240 pixels
 
 The occlusion ratio and horizontal expansion are sampled once per sequence and remain fixed across all frames.
 
-The scripts support changing these values through command-line arguments.
-
-## Parsing Update
-
-The synthetic clothing region is first defined geometrically.
-
-For the parsing representation, selected semantic labels are protected from replacement, while the remaining pixels inside the synthetic clothing region are reassigned to the clothing label.
-
-The released implementation also preserves the label-replacement behavior used in the experimental code.
+The CSCZED driver fixes the upper expansion at 4 pixels. Its command-line arguments control the other values listed above.
 
 ## CSCZED
 

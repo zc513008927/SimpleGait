@@ -63,8 +63,10 @@ def skeleton_guided_smart_occlusion(
     """
     Apply Skeleton-Guided Smart Occlusion.
 
-    The geometric mask is constructed from the shoulder line and knee position.
-    The same mask is used to enlarge the silhouette and to update the parsing map.
+    See SGSO_README.md, Eqs. (1)-(4). The silhouette gains polygon M.
+    Parsing uses unprotected pixels in M plus force-replaced labels across
+    the entire frame. With CSCZED defaults this maps label 2 to 11 even
+    outside M. An early return skips both updates.
 
     Args:
         parsing_map: Single-channel human parsing map.
@@ -113,6 +115,7 @@ def skeleton_guided_smart_occlusion(
     else:
         top_left, top_right = right_shoulder, left_shoulder
 
+    # Eq. (1): the reference row does not flatten the two shoulder vertices.
     shoulder_y = (top_left[1] + top_right[1]) // 2
 
     knee_ys = [
@@ -125,6 +128,7 @@ def skeleton_guided_smart_occlusion(
     body_height = knee_y - shoulder_y
     if body_height <= 0:
         return parsing_map.copy(), silhouette_map.copy()
+    # Eq. (2): clip the lower row to the scaled canvas.
     lower_y = shoulder_y + int(body_height * occlusion_length_ratio)
     lower_y = int(np.clip(lower_y, 0, h - 1))
 
@@ -155,11 +159,11 @@ def skeleton_guided_smart_occlusion(
         dtype=np.int32,
     )
 
-    # Silhouette augmentation: S_aug = S union M.
+    # Eq. (3): S_aug = S union M.
     augmented_silhouette = silhouette_map.copy()
     cv2.fillPoly(augmented_silhouette, [polygon], 255)
 
-    # Parsing augmentation.
+    # Eq. (4): A = (M minus protected pixels) union all forced pixels.
     geometric_mask = np.zeros_like(parsing_map, dtype=np.uint8)
     cv2.fillPoly(geometric_mask, [polygon], 255)
 
