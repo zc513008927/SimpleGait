@@ -26,7 +26,7 @@ python "data augmentation/augment_csczed.py" --partition datasets/CSCZED/CSCZED.
 3. [sgso.py](data%20augmentation/sgso.py) scales the entire canvas, keypoints and parsing map to a silhouette foreground height of 240 pixels. The shoulder line and knee height determine the polygon. Upper expansion is 4 pixels. The silhouette gains the polygon, while labels 3–6 are protected during geometric relabeling. The released implementation also maps label 2 to clothing label 11, including outside the polygon. Check the label convention before using another parser.
 4. Output directories contain the augmented sequences only. Keep them separate from the source files. Generate GPS using the corresponding poses and augmented silhouettes, align the paired modalities, and assign distinct sequence keys when adding them to training. Keep the evaluation inputs unchanged.
 
-The [SGSO configuration directory](configs/simplegait/CSCZED/sgso/) includes CAT, LPF and PLUS examples. A YAML file selects a prepared dataset. It does not perform SGSO during training. The [SUSTech1K augmentation driver](data%20augmentation/augment_sustech1k.py) is optional and retains its own defaults.
+The [SGSO configuration directory](configs/simplegait/CSCZED/sgso/) includes CAT, LPF and PLUS examples. A YAML file selects a prepared dataset. It does not perform SGSO during training.
 
 ## 3. SUSTech1K silhouette repair
 
