@@ -141,7 +141,7 @@ trainer_cfg:
 
     batch_size:
       - 8
-      - 16
+      - 8
 
     frames_num_fixed: 30
     frames_skip_num: 4
